@@ -247,22 +247,27 @@ function sortVideos() {
 }
 
 function normalizeRowFromCloud(row) {
+  const p = (row && typeof row.payload === "object" && row.payload !== null) ? row.payload : row;
   return {
-    id: row.video_id || row.id || "",
-    ref: row.scripture_ref || row.ref || "",
-    title: row.title || "",
-    date: row.scheduled_date || row.date || "",
-    status: row.status || "Pending"
+    id: row.id || p.id || p.video_id || "",
+    ref: p.ref || p.scripture_ref || "",
+    title: p.title || "",
+    date: p.date || p.scheduled_date || "",
+    status: p.status || "Pending"
   };
 }
 
 function toCloudPayload(v) {
   return {
-    video_id: v.id,
-    scripture_ref: v.ref,
-    title: v.title || "",
-    scheduled_date: v.date || null,
-    status: v.status || "Pending"
+    id: v.id,
+    payload: {
+      id: v.id,
+      ref: v.ref,
+      title: v.title || "",
+      date: v.date || "",
+      status: v.status || "Pending"
+    },
+    updated_at: new Date().toISOString()
   };
 }
 
@@ -281,7 +286,6 @@ async function refreshFromCloud(silent = false) {
       localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(videos));
       setSyncBadge("live", `🟢 Cloud Synced (${videos.length})`);
     } else {
-      // If table is empty on first run, seed it with DEFAULT_VIDEOS
       videos = [...DEFAULT_VIDEOS];
       sortVideos();
       await upsertBatchToCloud(videos);
@@ -312,7 +316,7 @@ async function upsertBatchToCloud(items) {
     const chunk = payloads.slice(i, i + chunkSize);
     const { error } = await sb
       .from(TABLE_NAME)
-      .upsert(chunk, { onConflict: "video_id" });
+      .upsert(chunk, { onConflict: "id" });
     if (error) throw error;
   }
 }
@@ -355,7 +359,7 @@ async function addVideo() {
   try {
     const { error } = await sb
       .from(TABLE_NAME)
-      .upsert([toCloudPayload(newItem)], { onConflict: "video_id" });
+      .upsert([toCloudPayload(newItem)], { onConflict: "id" });
     if (error) throw error;
 
     const existingIdx = videos.findIndex(v => v.id.toLowerCase() === id.toLowerCase());
@@ -412,11 +416,11 @@ async function saveEdit(idx) {
 
   try {
     if (oldId !== id) {
-      await sb.from(TABLE_NAME).delete().eq("video_id", oldId);
+      await sb.from(TABLE_NAME).delete().eq("id", oldId);
     }
     const { error } = await sb
       .from(TABLE_NAME)
-      .upsert([toCloudPayload(updated)], { onConflict: "video_id" });
+      .upsert([toCloudPayload(updated)], { onConflict: "id" });
     if (error) throw error;
 
     videos[idx] = updated;
@@ -443,7 +447,7 @@ async function deleteVideo(idx) {
     const { error } = await sb
       .from(TABLE_NAME)
       .delete()
-      .eq("video_id", v.id);
+      .eq("id", v.id);
     if (error) throw error;
 
     videos.splice(idx, 1);
