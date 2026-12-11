@@ -397,15 +397,26 @@ async function upsertBatchToCloud(items) {
 }
 
 async function seedMasterCatalog() {
-  if (!confirm("Sync all 329 master entries (V01–V329) to your Supabase cloud database? Any extra entries beyond V329 will remain untouched.")) {
+  const firstWarning = confirm(
+    "⚠️ WARNING: Emergency Master Reset (V01–V329)\n\n" +
+    "This will overwrite entries V01 through V329 in Supabase with the original default snapshot (resetting V292–V329 back to 'Pending' and overwriting any edits made to V01–V329).\n\n" +
+    "You do NOT need this button to save normal additions or edits.\n\n" +
+    "Do you still want to proceed?"
+  );
+  if (!firstWarning) return;
+
+  const typed = prompt("To confirm overwriting V01–V329 in your live cloud database, type RESET below:");
+  if (!typed || typed.trim().toUpperCase() !== "RESET") {
+    alert("Cancelled — no changes were made to your cloud database.");
     return;
   }
+
   setSyncBadge("", "⏳ Pushing 329 rows...");
   try {
     await upsertBatchToCloud(DEFAULT_VIDEOS);
     await refreshFromCloud(true);
     setSyncBadge("live", `🟢 Cloud Synced (${videos.length})`);
-    alert("Master catalog (V01–V329) synced to Supabase!");
+    alert("Master catalog (V01–V329) restored to Supabase!");
   } catch (err) {
     console.error(err);
     setSyncBadge("error", "⚠️ Sync Failed");
